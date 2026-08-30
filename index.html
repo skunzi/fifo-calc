@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FIFO-Auswirkungsrechner</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+:root {
+  --bg: #f5f5f7; --card: #fff; --border: #d2d2d7; --text: #1d1d1f; --muted: #86868b;
+  --fifo: #e8590c; --fifo-bg: #fff4ef; --lifo: #1971c2; --lifo-bg: #e7f1fd;
+  --green: #2f9e44; --green-bg: #ebfbee; --accent: #1971c2; --radius: 12px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+.container { max-width: 1140px; margin: 0 auto; padding: 20px; }
+header { text-align: center; padding: 28px 0 24px; }
+header h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }
+header p { color: var(--muted); font-size: 15px; margin-top: 4px; }
+
+.inputs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+.input-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; }
+.input-card h2 { font-size: 15px; font-weight: 600; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.field { margin-bottom: 14px; }
+.field:last-child { margin-bottom: 0; }
+.field-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; margin-bottom: 5px; }
+.field-label span { color: var(--muted); }
+.field-label .val { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.input-row { display: flex; gap: 10px; align-items: center; }
+.input-row .unit { font-size: 13px; color: var(--muted); min-width: 18px; }
+input[type="range"] { flex: 1; height: 5px; -webkit-appearance: none; appearance: none; background: var(--border); border-radius: 3px; outline: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; background: var(--accent); border-radius: 50%; cursor: pointer; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; background: var(--accent); border-radius: 50%; cursor: pointer; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+input[type="number"] { width: 90px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; text-align: right; font-family: inherit; }
+input[type="number"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(25,113,194,.12); }
+.radio-group { display: flex; gap: 16px; margin-bottom: 10px; }
+.radio-group label { display: flex; align-items: center; gap: 5px; font-size: 14px; cursor: pointer; }
+.cb-label { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; color: var(--muted); }
+
+.hero { text-align: center; background: var(--green-bg); border: 2px solid var(--green); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; }
+.hero .label { font-size: 14px; color: var(--muted); margin-bottom: 2px; }
+.hero .amount { font-size: 40px; font-weight: 800; color: var(--green); letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.hero .sub { font-size: 14px; color: var(--muted); margin-top: 4px; max-width: 600px; margin-left: auto; margin-right: auto; }
+
+.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+.summary-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; text-align: center; }
+.summary-card .s-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.summary-card .s-value { font-size: 22px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.summary-card .s-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+.comparison { display: grid; grid-template-columns: 1fr 48px 1fr; gap: 16px; margin-bottom: 24px; align-items: start; }
+.method-card { background: var(--card); border-radius: var(--radius); padding: 20px; border: 2px solid; }
+.method-card.fifo { border-color: var(--fifo); }
+.method-card.lifo { border-color: var(--lifo); }
+.method-card h3 { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+.method-card.fifo h3 { color: var(--fifo); }
+.method-card.lifo h3 { color: var(--lifo); }
+.method-card .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 4px; font-weight: 500; margin-left: 6px; vertical-align: middle; }
+.method-card.fifo .tag { background: var(--fifo-bg); color: var(--fifo); }
+.method-card.lifo .tag { background: var(--lifo-bg); color: var(--lifo); }
+.stat-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #f0f0f0; font-size: 14px; }
+.stat-row:last-child { border-bottom: none; }
+.stat-row .sv { font-weight: 600; font-variant-numeric: tabular-nums; }
+.vs { display: flex; align-items: center; justify-content: center; align-self: center; }
+.vs span { width: 40px; height: 40px; border-radius: 50%; background: var(--text); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; }
+
+.charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+.chart-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.chart-card h3 { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: var(--muted); }
+.chart-wrap { position: relative; height: 260px; }
+
+.note-box { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 24px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.note-box strong { color: var(--text); }
+
+.advanced-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; padding: 4px 0; margin-top: 2px; border: none; background: none; font-family: inherit; }
+.advanced-toggle:hover { color: var(--text); }
+.advanced-toggle .arrow { display: inline-block; transition: transform .2s; font-size: 10px; }
+.advanced-toggle.open .arrow { transform: rotate(90deg); }
+.advanced-body { display: none; }
+.advanced-body.open { display: block; }
+
+.tip { position: relative; display: inline-block; cursor: help; }
+.tip .tip-icon { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; background: var(--border); color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1; margin-left: 4px; vertical-align: middle; }
+.tip .tip-text { visibility: hidden; opacity: 0; position: absolute; z-index: 10; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: 280px; background: var(--text); color: #fff; font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; font-weight: 400; pointer-events: none; transition: opacity .15s; }
+.tip .tip-text::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: var(--text); }
+.tip:hover .tip-text { visibility: visible; opacity: 1; }
+
+footer { text-align: center; padding: 16px 0 32px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+
+@media (max-width: 800px) {
+  .inputs-grid, .charts-grid { grid-template-columns: 1fr; }
+  .summary-grid { grid-template-columns: 1fr 1fr; }
+  .comparison { grid-template-columns: 1fr; }
+  .vs { display: none; }
+  .hero .amount { font-size: 32px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>FIFO-Auswirkungsrechner</h1>
+    <p>Wie viel kostet dich Deutschlands FIFO-Regel im Vergleich zum Verkauf der neuesten Anteile zuerst?</p>
+  </header>
+
+  <div class="inputs-grid">
+    <div class="input-card">
+      <h2>Ansparphase</h2>
+      <div class="field">
+        <div class="field-label"><span>Anspardauer</span><span class="val" id="dSavYears">30 Jahre</span></div>
+        <div class="input-row">
+          <input type="range" id="rSavYears" min="1" max="50" value="30" step="1">
+          <input type="number" id="nSavYears" min="1" max="80" value="30" step="1"><span class="unit">J.</span>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-label"><span>Monatliche Sparrate</span><span class="val" id="dMonthly">1.000 &euro;</span></div>
+        <div class="input-row">
+          <input type="range" id="rMonthly" min="25" max="5000" value="1000" step="25">
+          <input type="number" id="nMonthly" min="1" max="100000" value="1000" step="1"><span class="unit">&euro;</span>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-label"><span>Jährliche Sparratenerhöhung</span><span class="val" id="dDynamic">0,00 %</span></div>
+        <div class="input-row">
+          <input type="range" id="rDynamic" min="0" max="10" value="0" step="0.5">
+          <input type="number" id="nDynamic" min="0" max="30" value="0" step="0.1"><span class="unit">%</span>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-label"><span>Jährliche Rendite</span><span class="val" id="dGrowth">7 %</span></div>
+        <div class="input-row">
+          <input type="range" id="rGrowth" min="0" max="15" value="7" step="0.5">
+          <input type="number" id="nGrowth" min="0" max="40" value="7" step="0.1"><span class="unit">%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-card">
+      <h2>Auszahlungsphase</h2>
+      <div class="field">
+        <div class="field-label"><span>Auszahlungsmodus</span></div>
+        <div class="radio-group">
+          <label><input type="radio" name="payoutMode" value="duration"> Feste Laufzeit</label>
+          <label><input type="radio" name="payoutMode" value="amount" checked> Fester Nettobetrag</label>
+        </div>
+      </div>
+      <div class="field" id="fDuration" style="display:none">
+        <div class="field-label"><span>Auszahlungsdauer</span><span class="val" id="dPayYears">20 Jahre</span></div>
+        <div class="input-row">
+          <input type="range" id="rPayYears" min="1" max="50" value="20" step="1">
+          <input type="number" id="nPayYears" min="1" max="80" value="20" step="1"><span class="unit">J.</span>
+        </div>
+      </div>
+      <div id="fAmountGroup">
+        <div class="field">
+          <div class="field-label"><span>Monatliches Nettoeinkommen (nach Steuern)</span><span class="val" id="dPayAmt">6.000 &euro;</span></div>
+          <div class="input-row">
+            <input type="range" id="rPayAmt" min="100" max="20000" value="6000" step="50">
+            <input type="number" id="nPayAmt" min="1" max="500000" value="6000" step="1"><span class="unit">&euro;</span>
+          </div>
+        </div>
+        <div class="field">
+          <label class="cb-label"><input type="checkbox" id="cbDepleted"> Auszahlen bis das gesamte Geld aufgebraucht ist</label>
+        </div>
+        <div class="field" id="fAmtDuration">
+          <div class="field-label"><span>Auszahlungsdauer</span><span class="val" id="dAmtYears">20 Jahre</span></div>
+          <div class="input-row">
+            <input type="range" id="rAmtYears" min="1" max="50" value="20" step="1">
+            <input type="number" id="nAmtYears" min="1" max="100" value="20" step="1"><span class="unit">J.</span>
+          </div>
+        </div>
+      </div>
+      <button class="advanced-toggle" id="advToggle" type="button">
+        <span class="arrow">&#9654;</span> Erweiterte Steuereinstellungen
+      </button>
+      <div class="advanced-body" id="advBody">
+        <div class="field">
+          <div class="field-label"><span>Steuersatz auf Gewinne<span class="tip"><span class="tip-icon">?</span><span class="tip-text">Deutsche Kapitalertragsteuer (Abgeltungssteuer): 25&nbsp;% Pauschalsatz + 5,5&nbsp;% Solidarit&auml;tszuschlag = 26,375&nbsp;%. Mit Kirchensteuer ergibt sich ein Gesamtsatz von ca. 27,82&nbsp;% (8&nbsp;% KiSt) bzw. ca. 27,99&nbsp;% (9&nbsp;% KiSt) je nach Bundesland.</span></span></span><span class="val" id="dTax">26,375 %</span></div>
+          <div class="input-row">
+            <input type="range" id="rTax" min="0" max="50" value="26.375" step="0.125">
+            <input type="number" id="nTax" min="0" max="60" value="26.375" step="0.001"><span class="unit">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label"><span>Teilfreistellung<span class="tip"><span class="tip-icon">?</span><span class="tip-text">Die Teilfreistellung stellt einen Teil der Fondsertr&auml;ge steuerfrei. S&auml;tze nach Fondstyp: 30&nbsp;% f&uuml;r Aktienfonds (&ge;51&nbsp;% Aktienanteil), 15&nbsp;% f&uuml;r Mischfonds (&ge;25&nbsp;% Aktienanteil), 0&nbsp;% f&uuml;r Rentenfonds. Dies kompensiert die bereits auf Fondsebene gezahlten Steuern (seit 2018). Wird in der Regel automatisch von der Depotbank angewendet.</span></span></span><span class="val" id="dTeil">30 %</span></div>
+          <div class="input-row">
+            <input type="range" id="rTeil" min="0" max="80" value="30" step="5">
+            <input type="number" id="nTeil" min="0" max="100" value="30" step="1"><span class="unit">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label"><span>Sparerpauschbetrag / Jahr<span class="tip"><span class="tip-icon">?</span><span class="tip-text">Sparerpauschbetrag: Die ersten 1.000&nbsp;&euro; an Kapitalertr&auml;gen pro Jahr sind steuerfrei (2.000&nbsp;&euro; f&uuml;r zusammen veranlagte Ehepaare). Wird nach der Teilfreistellung angerechnet. Wird in der Regel automatisch von der Depotbank &uuml;ber einen Freistellungsauftrag ber&uuml;cksichtigt.</span></span></span><span class="val" id="dAllow">1.000 &euro;</span></div>
+          <div class="input-row">
+            <input type="range" id="rAllow" min="0" max="4000" value="1000" step="100">
+            <input type="number" id="nAllow" min="0" max="50000" value="1000" step="1"><span class="unit">&euro;</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero" id="hero">
+    <div class="label">FIFO kostet dich</div>
+    <div class="amount" id="heroCost">-</div>
+    <div class="sub" id="heroSub"></div>
+  </div>
+
+  <div class="summary-grid" id="summaryGrid"></div>
+  <div class="comparison" id="compSection"></div>
+
+  <div class="charts-grid">
+    <div class="chart-card">
+      <h3>Ansparphase: Eingezahlt vs. Depotwert</h3>
+      <div class="chart-wrap"><canvas id="cSaving"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Verbleibende Anteile während der Auszahlung</h3>
+      <div class="chart-wrap"><canvas id="cShares"></canvas></div>
+    </div>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <h3>Verbleibender Depotwert während der Auszahlung</h3>
+      <div class="chart-wrap"><canvas id="cPortfolio"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Monatlicher Bruttobedarf</h3>
+      <div class="chart-wrap"><canvas id="cGrossMonth"></canvas></div>
+    </div>
+  </div>
+
+  <div class="charts-grid" style="grid-template-columns: 1fr;">
+    <div class="chart-card">
+      <h3>Kumulierte Steuerlast während der Auszahlung</h3>
+      <div class="chart-wrap"><canvas id="cTax"></canvas></div>
+    </div>
+  </div>
+
+  <div class="note-box">
+    <strong>So funktioniert es:</strong> Sowohl FIFO als auch LIFO zielen auf dasselbe monatliche Nettoeinkommen (nach Steuern) ab.
+    Bei FIFO werden die ältesten Anteile (günstig gekauft) zuerst verkauft, wodurch höhere steuerpflichtige Gewinne pro Anteil entstehen &mdash;
+    es müssen also mehr Anteile verkauft werden, um dasselbe Nettoeinkommen zu erreichen. Das Depot wird schneller aufgebraucht.
+    Bei LIFO (hypothetisch) werden neuere Anteile mit geringeren Gewinnen zuerst verkauft, sodass weniger Anteile pro Monat nötig sind.
+    Die &bdquo;FIFO-Kosten&ldquo; zeigen, wie viel Nettoeinkommen insgesamt verloren geht, weil das Depot früher aufgebraucht ist.
+    Der minimal wählbare Nettobetrag ist die nachhaltige Entnahmerate &mdash;
+    der höchste Betrag, bei dem das Depotwachstum die Entnahmen dauerhaft übersteigt.
+  </div>
+
+</div>
+
+<script>
+const fmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+const fmt2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtE = v => fmt.format(Math.round(v)) + ' €';
+const fmtP = v => fmt2.format(v) + ' %';
+
+function gv(id) { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? 0 : v; }
+
+function linkPair(rId, nId, dId, fmtFn) {
+  const r = document.getElementById(rId), n = document.getElementById(nId), d = document.getElementById(dId);
+  const sync = src => {
+    const v = parseFloat(src.value);
+    if (isNaN(v)) return;
+    if (src === r) n.value = v;
+    else r.value = Math.min(Math.max(v, parseFloat(r.min)), parseFloat(r.max));
+    if (d) d.textContent = fmtFn(v);
+    scheduleRecalc();
+  };
+  r.addEventListener('input', () => sync(r));
+  n.addEventListener('input', () => sync(n));
+}
+
+let recalcTimer = null;
+function scheduleRecalc() { clearTimeout(recalcTimer); recalcTimer = setTimeout(recalculate, 60); }
+
+function buildLots(savMonths, monthly, dynPct, mGrowth) {
+  const lots = [];
+  let price = 100, sav = monthly, invested = 0, totalShares = 0;
+  const hist = [];
+  for (let m = 0; m < savMonths; m++) {
+    if (m > 0 && m % 12 === 0) sav *= (1 + dynPct / 100);
+    const sh = sav / price;
+    lots.push({ shares: sh, buyPrice: price });
+    invested += sav;
+    totalShares += sh;
+    price *= (1 + mGrowth);
+    if ((m + 1) % 12 === 0 || m === savMonths - 1)
+      hist.push({ year: (m + 1) / 12, invested, value: totalShares * price });
+  }
+  return { lots, startPrice: price, invested, totalShares, savHist: hist };
+}
+
+function simulateNet(lotsOrig, startPrice, mGrowth, targetNet, taxRate, teilPct, annualAllow, method, maxMonths, earlyExit) {
+  const hasExplicitMax = maxMonths != null;
+  maxMonths = maxMonths || 14400;
+  const lots = lotsOrig.map(l => ({ shares: l.shares, buyPrice: l.buyPrice }));
+  let price = startPrice, totTax = 0, totNet = 0, totGross = 0, yrAllowUsed = 0;
+  const hist = [];
+  const len = lots.length;
+  let prevYearPortfolio = null, growingYears = 0, sustainable = false, sustainableAt = 0;
+
+  for (let mo = 1; mo <= maxMonths; mo++) {
+    price *= (1 + mGrowth);
+    if ((mo - 1) % 12 === 0) yrAllowUsed = 0;
+
+    let netNeeded = targetNet, moTax = 0, moGross = 0, moNet = 0;
+    let idx = method === 'fifo' ? 0 : len - 1;
+    const step = method === 'fifo' ? 1 : -1;
+
+    while (netNeeded > 0.01 && idx >= 0 && idx < len) {
+      const lot = lots[idx];
+      if (lot.shares <= 1e-9) { idx += step; continue; }
+
+      const gainPerSh = Math.max(0, price - lot.buyPrice);
+      const effGainPerSh = gainPerSh * (1 - teilPct / 100);
+      const remainAllow = Math.max(0, annualAllow - yrAllowUsed);
+
+      if (remainAllow > 0 && effGainPerSh > 0) {
+        const maxFreeSh = remainAllow / effGainPerSh;
+        const freeSh = Math.min(maxFreeSh, lot.shares, netNeeded / price);
+        if (freeSh > 1e-9) {
+          const g = freeSh * price;
+          yrAllowUsed += freeSh * effGainPerSh;
+          lot.shares -= freeSh;
+          netNeeded -= g;
+          moGross += g;
+          moNet += g;
+        }
+      }
+
+      if (netNeeded <= 0.01 || lot.shares <= 1e-9) { idx += step; continue; }
+
+      const taxPerSh = effGainPerSh * (taxRate / 100);
+      const netPerSh = price - taxPerSh;
+      if (netPerSh <= 0.01) { idx += step; continue; }
+
+      const needed = Math.min(netNeeded / netPerSh, lot.shares);
+      const g = needed * price;
+      const tax = needed * taxPerSh;
+      lot.shares -= needed;
+      moGross += g;
+      moTax += tax;
+      moNet += g - tax;
+      netNeeded -= (g - tax);
+      idx += step;
+    }
+
+    totTax += moTax; totGross += moGross; totNet += moNet;
+    const remSh = lots.reduce((s, l) => s + l.shares, 0);
+    const portfolio = remSh * price;
+    hist.push({ mo, tax: moTax, net: moNet, gross: moGross,
+      cumTax: totTax, cumNet: totNet, cumGross: totGross, portfolio, shares: remSh });
+
+    if (remSh < 0.001 || moNet < targetNet * 0.01) { sustainable = false; break; }
+
+    if (mo % 12 === 0 && !sustainable) {
+      if (prevYearPortfolio !== null && portfolio > prevYearPortfolio * 1.001) {
+        growingYears++;
+        if (growingYears >= 10) {
+          sustainable = true;
+          sustainableAt = mo;
+          if (earlyExit) break;
+        }
+      } else {
+        growingYears = 0;
+      }
+      prevYearPortfolio = portfolio;
+    }
+
+    if (sustainable && !earlyExit && !hasExplicitMax && mo >= sustainableAt + 600) break;
+  }
+  const finalPortfolio = hist.length > 0 ? hist[hist.length - 1].portfolio : 0;
+  return { totTax, totNet, totGross, months: hist.length, hist, finalPortfolio, sustainable };
+}
+
+function findNetForDuration(lots, startPrice, mGrowth, targetMonths, taxRate, teilPct, allow, method) {
+  const totalVal = lots.reduce((s, l) => s + l.shares, 0) * startPrice;
+  let lo = 0.01, hi = totalVal * 0.5;
+  const sustainMode = !isFinite(targetMonths);
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    const r = simulateNet(lots, startPrice, mGrowth, mid, taxRate, teilPct, allow, method, undefined, sustainMode);
+    const ok = sustainMode ? r.sustainable : r.months >= targetMonths;
+    if (ok) lo = mid; else hi = mid;
+    if (hi - lo < 0.5) break;
+  }
+  return (lo + hi) / 2;
+}
+
+let savChart, taxChart, portfolioChart, grossMonthChart, sharesChart;
+
+function initCharts() {
+  function baseOpts() {
+    return {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { boxWidth: 14, font: { size: 12 } } },
+        tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmtE(ctx.raw) } } },
+      scales: { x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+        y: { ticks: { font: { size: 11 }, callback: v => fmt.format(v) + ' €' }, grid: { color: '#f0f0f0' } } },
+      elements: { point: { radius: 0, hoverRadius: 4 }, line: { tension: 0.3, borderWidth: 2 } }
+    };
+  }
+  savChart = new Chart(document.getElementById('cSaving'), { type: 'line', data: { labels: [], datasets: [] }, options: baseOpts() });
+  taxChart = new Chart(document.getElementById('cTax'), { type: 'line', data: { labels: [], datasets: [] }, options: baseOpts() });
+  portfolioChart = new Chart(document.getElementById('cPortfolio'), { type: 'line', data: { labels: [], datasets: [] }, options: baseOpts() });
+  grossMonthChart = new Chart(document.getElementById('cGrossMonth'), { type: 'line', data: { labels: [], datasets: [] }, options: baseOpts() });
+  const sharesOpts = baseOpts();
+  sharesOpts.scales.y.ticks.callback = v => fmt.format(v);
+  sharesOpts.plugins.tooltip.callbacks.label = ctx => ctx.dataset.label + ': ' + fmt2.format(ctx.raw) + ' Anteile';
+  sharesChart = new Chart(document.getElementById('cShares'), { type: 'line', data: { labels: [], datasets: [] }, options: sharesOpts });
+}
+
+function yearly(hist) {
+  const pts = [];
+  for (let i = 0; i < hist.length; i++)
+    if ((i + 1) % 12 === 0 || i === hist.length - 1) pts.push(hist[i]);
+  return pts;
+}
+
+function updateCharts(savHist, fifo, lifo) {
+  savChart.data = {
+    labels: savHist.map(h => h.year % 1 === 0 ? String(h.year) : h.year.toFixed(1)),
+    datasets: [
+      { label: 'Depotwert', data: savHist.map(h => h.value), borderColor: '#1971c2', backgroundColor: 'rgba(25,113,194,.08)', fill: true },
+      { label: 'Eingezahlt', data: savHist.map(h => h.invested), borderColor: '#868e96', backgroundColor: 'rgba(134,142,150,.06)', fill: true, borderDash: [5,3] }
+    ]
+  };
+  savChart.update();
+
+  const fP = yearly(fifo.hist), lP = yearly(lifo.hist);
+  const maxLen = Math.max(fP.length, lP.length);
+  const labels = [];
+  for (let i = 0; i < maxLen; i++) {
+    const h = fP[i] || lP[i];
+    const y = h.mo / 12;
+    labels.push(y % 1 === 0 ? String(y) : y.toFixed(1));
+  }
+
+  taxChart.data = {
+    labels,
+    datasets: [
+      { label: 'FIFO', data: fP.map(h => h.cumTax), borderColor: '#e8590c', backgroundColor: 'rgba(232,89,12,.08)', fill: true },
+      { label: 'LIFO', data: lP.map(h => h.cumTax), borderColor: '#1971c2', backgroundColor: 'rgba(25,113,194,.08)', fill: true }
+    ]
+  };
+  taxChart.update();
+
+  portfolioChart.data = {
+    labels,
+    datasets: [
+      { label: 'FIFO', data: fP.map(h => h.portfolio), borderColor: '#e8590c' },
+      { label: 'LIFO', data: lP.map(h => h.portfolio), borderColor: '#1971c2' }
+    ]
+  };
+  portfolioChart.update();
+
+  grossMonthChart.data = {
+    labels,
+    datasets: [
+      { label: 'FIFO', data: fP.map(h => h.gross), borderColor: '#e8590c', backgroundColor: 'rgba(232,89,12,.08)', fill: true },
+      { label: 'LIFO', data: lP.map(h => h.gross), borderColor: '#1971c2', backgroundColor: 'rgba(25,113,194,.08)', fill: true }
+    ]
+  };
+  grossMonthChart.update();
+
+  sharesChart.data = {
+    labels,
+    datasets: [
+      { label: 'FIFO', data: fP.map(h => h.shares), borderColor: '#e8590c' },
+      { label: 'LIFO', data: lP.map(h => h.shares), borderColor: '#1971c2' }
+    ]
+  };
+  sharesChart.update();
+}
+
+function fmtDur(months, sustainable) {
+  if (sustainable) return 'Nachhaltig (∞)';
+  const y = Math.floor(months / 12), m = months % 12;
+  if (y === 0) return m + ' Monate';
+  return m === 0 ? y + ' Jahre' : y + ' J. ' + m + ' M.';
+}
+
+function renderSummary(invested, portfolioVal, fifo, lifo, mode, fifoNetMo, lifoNetMo) {
+  const g = ((portfolioVal / invested - 1) * 100);
+  let items;
+  if (mode === 'duration') {
+    items = [
+      ['Eingezahlt', fmtE(invested), ''],
+      ['Depotwert', fmtE(portfolioVal), 'Wachstum: ' + fmt2.format(g) + '%'],
+      ['Netto / Monat', fmtE(fifoNetMo), 'max. für ' + fmtDur(fifo.months, fifo.sustainable) + ' (FIFO)'],
+      ['LIFO reicht', fmtDur(lifo.months, lifo.sustainable), lifo.sustainable ? 'nie aufgebraucht' : '+' + (lifo.months - fifo.months) + ' Monate'],
+    ];
+  } else {
+    const extraMonths = lifo.months - fifo.months;
+    const extraText = fifo.sustainable && lifo.sustainable ? 'beide nachhaltig' :
+      lifo.sustainable ? 'LIFO nie aufgebraucht' : '+' + extraMonths + ' Monate';
+    items = [
+      ['Eingezahlt', fmtE(invested), ''],
+      ['Depotwert', fmtE(portfolioVal), 'Wachstum: ' + fmt2.format(g) + '%'],
+      ['FIFO reicht', fmtDur(fifo.months, fifo.sustainable), fifo.sustainable ? 'nie aufgebraucht' : fifo.months + ' Monate'],
+      ['LIFO reicht', fmtDur(lifo.months, lifo.sustainable), extraText],
+    ];
+  }
+  document.getElementById('summaryGrid').innerHTML = items.map(([l, v, s]) =>
+    `<div class="summary-card"><div class="s-label">${l}</div><div class="s-value">${v}</div>${s ? `<div class="s-sub">${s}</div>` : ''}</div>`
+  ).join('');
+}
+
+function renderComparison(fifo, lifo) {
+  const card = (cls, title, tag, res) => {
+    return `<div class="method-card ${cls}"><h3>${title}<span class="tag">${tag}</span></h3>
+      <div class="stat-row"><span>Dauer</span><span class="sv">${fmtDur(res.months, res.sustainable)}</span></div>
+      <div class="stat-row"><span>Brutto verkauft</span><span class="sv">${fmtE(res.totGross)}</span></div>
+      <div class="stat-row"><span>Steuern gezahlt</span><span class="sv">${fmtE(res.totTax)}</span></div>
+      <div class="stat-row"><span>Netto erhalten</span><span class="sv">${fmtE(res.totNet)}</span></div>
+      <div class="stat-row"><span>Restliches Depot</span><span class="sv">${fmtE(res.finalPortfolio)}</span></div>
+      <div class="stat-row"><span>Effektiver Steuersatz</span><span class="sv">${res.totGross > 0 ? fmt2.format(res.totTax / res.totGross * 100) : '0,00'} %</span></div>
+    </div>`;
+  };
+  document.getElementById('compSection').innerHTML =
+    card('fifo', 'FIFO', 'Deutsches Recht', fifo) +
+    '<div class="vs"><span>VS</span></div>' +
+    card('lifo', 'LIFO', 'Hypothetisch', lifo);
+}
+
+function recalculate() {
+  const savYears = gv('nSavYears'), monthly = gv('nMonthly'), dynPct = gv('nDynamic');
+  const growthAnnual = gv('nGrowth'), taxRate = gv('nTax'), teilPct = gv('nTeil');
+  const allow = gv('nAllow');
+  const mode = document.querySelector('input[name="payoutMode"]:checked').value;
+  const payYears = gv('nPayYears'), payAmt = gv('nPayAmt');
+  const untilDepleted = document.getElementById('cbDepleted').checked;
+  const amtYears = gv('nAmtYears');
+
+  if (savYears < 1 || monthly < 1) return;
+
+  const mGrowth = growthAnnual > 0 ? Math.pow(1 + growthAnnual / 100, 1 / 12) - 1 : 0;
+  const savMonths = Math.round(savYears * 12);
+  const { lots, startPrice, invested, totalShares, savHist } = buildLots(savMonths, monthly, dynPct, mGrowth);
+  const portfolioVal = totalShares * startPrice;
+
+  let minNet = 1;
+  if (mGrowth > 0) {
+    minNet = Math.floor(findNetForDuration(lots, startPrice, mGrowth, Infinity, taxRate, teilPct, allow, 'fifo'));
+  }
+  const rPayAmt = document.getElementById('rPayAmt');
+  const nPayAmt = document.getElementById('nPayAmt');
+  rPayAmt.min = minNet;
+  nPayAmt.min = minNet;
+  if (mode === 'amount' && payAmt < minNet && document.activeElement !== nPayAmt) {
+    rPayAmt.value = minNet;
+    nPayAmt.value = minNet;
+    document.getElementById('dPayAmt').textContent = fmt.format(minNet) + ' €';
+  }
+  const effectivePayAmt = mode === 'amount' ? Math.max(payAmt, minNet) : payAmt;
+
+  let fifo, lifo, fifoNetMo = 0, lifoNetMo = 0;
+
+  if (mode === 'duration') {
+    const payMonths = Math.max(1, Math.round(payYears * 12));
+    fifoNetMo = findNetForDuration(lots, startPrice, mGrowth, payMonths, taxRate, teilPct, allow, 'fifo');
+    lifoNetMo = fifoNetMo;
+    fifo = simulateNet(lots, startPrice, mGrowth, fifoNetMo, taxRate, teilPct, allow, 'fifo', payMonths);
+    lifo = simulateNet(lots, startPrice, mGrowth, fifoNetMo, taxRate, teilPct, allow, 'lifo', payMonths);
+  } else {
+    if (effectivePayAmt <= 0) return;
+    const maxMo = untilDepleted ? undefined : Math.max(1, Math.round(amtYears * 12));
+    fifo = simulateNet(lots, startPrice, mGrowth, effectivePayAmt, taxRate, teilPct, allow, 'fifo', maxMo);
+    lifo = simulateNet(lots, startPrice, mGrowth, effectivePayAmt, taxRate, teilPct, allow, 'lifo', maxMo);
+    fifoNetMo = effectivePayAmt;
+    lifoNetMo = effectivePayAmt;
+  }
+
+  // Compare at the same time horizon for fair wealth comparison
+  const compMonths = Math.max(fifo.months, lifo.months);
+  let compFifo = fifo, compLifo = lifo;
+  if (fifo.months < compMonths) {
+    compFifo = simulateNet(lots, startPrice, mGrowth, mode === 'duration' ? fifoNetMo : effectivePayAmt, taxRate, teilPct, allow, 'fifo', compMonths);
+  }
+  if (lifo.months < compMonths) {
+    compLifo = simulateNet(lots, startPrice, mGrowth, mode === 'duration' ? fifoNetMo : effectivePayAmt, taxRate, teilPct, allow, 'lifo', compMonths);
+  }
+
+  const fifoWealth = compFifo.totNet + compFifo.finalPortfolio;
+  const lifoWealth = compLifo.totNet + compLifo.finalPortfolio;
+  const diff = lifoWealth - fifoWealth;
+  const extraMonths = lifo.months - fifo.months;
+  const portfolioDiff = compLifo.finalPortfolio - compFifo.finalPortfolio;
+
+  document.getElementById('heroCost').textContent = fmtE(diff);
+  const parts = [];
+  if (lifo.sustainable && !fifo.sustainable) {
+    parts.push(`LIFO ist nachhaltig, während FIFO nach ${fmtDur(fifo.months)} aufgebraucht ist`);
+  } else if (fifo.sustainable && !lifo.sustainable) {
+    parts.push(`FIFO ist nachhaltig, während LIFO nach ${fmtDur(lifo.months)} aufgebraucht ist`);
+  } else if (!fifo.sustainable && !lifo.sustainable && extraMonths > 0) {
+    parts.push(`LIFO reicht ${extraMonths} Monat${extraMonths > 1 ? 'e' : ''} länger (${fmtDur(lifo.months)} vs. ${fmtDur(fifo.months)})`);
+  }
+  if (portfolioDiff > 1) {
+    parts.push(`${fmtE(portfolioDiff)} mehr verbleibendes Depot`);
+  }
+  if (parts.length > 0) {
+    document.getElementById('heroSub').textContent =
+      `Bei ${fmtE(fifoNetMo)} netto/Monat: ${parts.join(' + ')}.`;
+  } else {
+    document.getElementById('heroSub').textContent = 'Kein Unterschied bei diesem Szenario.';
+  }
+
+  renderSummary(invested, portfolioVal, fifo, lifo, mode, fifoNetMo, lifoNetMo);
+  renderComparison(fifo, lifo);
+  updateCharts(savHist, fifo, lifo);
+}
+
+function init() {
+  linkPair('rSavYears', 'nSavYears', 'dSavYears', v => v + ' Jahre');
+  linkPair('rMonthly', 'nMonthly', 'dMonthly', v => fmt.format(v) + ' €');
+  linkPair('rDynamic', 'nDynamic', 'dDynamic', v => fmt2.format(v) + ' %');
+  linkPair('rGrowth', 'nGrowth', 'dGrowth', v => fmt2.format(v) + ' %');
+  linkPair('rPayYears', 'nPayYears', 'dPayYears', v => v + ' Jahre');
+  linkPair('rPayAmt', 'nPayAmt', 'dPayAmt', v => fmt.format(v) + ' €');
+  linkPair('rAmtYears', 'nAmtYears', 'dAmtYears', v => v + ' Jahre');
+  linkPair('rTax', 'nTax', 'dTax', v => fmt2.format(v) + ' %');
+  linkPair('rTeil', 'nTeil', 'dTeil', v => v + ' %');
+  linkPair('rAllow', 'nAllow', 'dAllow', v => fmt.format(v) + ' €');
+
+  document.getElementById('advToggle').addEventListener('click', () => {
+    document.getElementById('advToggle').classList.toggle('open');
+    document.getElementById('advBody').classList.toggle('open');
+  });
+
+  function updatePayoutVisibility() {
+    const m = document.querySelector('input[name="payoutMode"]:checked').value;
+    document.getElementById('fDuration').style.display = m === 'duration' ? '' : 'none';
+    document.getElementById('fAmountGroup').style.display = m === 'amount' ? '' : 'none';
+    const depleted = document.getElementById('cbDepleted').checked;
+    document.getElementById('fAmtDuration').style.display = m === 'amount' && !depleted ? '' : 'none';
+  }
+  document.querySelectorAll('input[name="payoutMode"]').forEach(r => {
+    r.addEventListener('change', () => { updatePayoutVisibility(); scheduleRecalc(); });
+  });
+  document.getElementById('cbDepleted').addEventListener('change', () => {
+    updatePayoutVisibility(); scheduleRecalc();
+  });
+
+  document.getElementById('nPayAmt').addEventListener('blur', () => {
+    const n = document.getElementById('nPayAmt');
+    const min = parseFloat(n.min) || 1;
+    if (parseFloat(n.value) < min) {
+      n.value = min;
+      document.getElementById('rPayAmt').value = min;
+      document.getElementById('dPayAmt').textContent = fmt.format(min) + ' €';
+    }
+    scheduleRecalc();
+  });
+
+  initCharts();
+  recalculate();
+}
+
+init();
+</script>
+</body>
+</html>
