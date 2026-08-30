@@ -196,6 +196,13 @@ footer { text-align: center; padding: 16px 0 32px; font-size: 12px; color: var(-
             <input type="number" id="nAllow" min="0" max="50000" value="1000" step="1"><span class="unit">&euro;</span>
           </div>
         </div>
+        <div class="field">
+          <div class="field-label"><span>Inflationsrate<span class="tip"><span class="tip-icon">?</span><span class="tip-text">Angenommene j&auml;hrliche Inflationsrate w&auml;hrend der Ansparphase. Wird verwendet, um die zuk&uuml;nftigen Auszahlungsbetr&auml;ge in heutige Kaufkraft umzurechnen.</span></span></span><span class="val" id="dInflation">2,70 %</span></div>
+          <div class="input-row">
+            <input type="range" id="rInflation" min="0" max="10" value="2.7" step="0.1">
+            <input type="number" id="nInflation" min="0" max="20" value="2.7" step="0.1"><span class="unit">%</span>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -381,11 +388,12 @@ function findNetForDuration(lots, startPrice, mGrowth, targetMonths, taxRate, te
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
     const r = simulateNet(lots, startPrice, mGrowth, mid, taxRate, teilPct, allow, method, undefined, sustainMode);
-    const ok = sustainMode ? r.sustainable : r.months >= targetMonths;
+    const ok = sustainMode ? r.sustainable :
+      (r.months >= targetMonths && r.hist[targetMonths - 1].net >= mid * 0.9);
     if (ok) lo = mid; else hi = mid;
     if (hi - lo < 0.5) break;
   }
-  return (lo + hi) / 2;
+  return lo;
 }
 
 let savChart, taxChart, portfolioChart, grossMonthChart, sharesChart;
@@ -482,14 +490,16 @@ function fmtDur(months, sustainable) {
   return m === 0 ? y + ' Jahre' : y + ' J. ' + m + ' M.';
 }
 
-function renderSummary(invested, portfolioVal, fifo, lifo, mode, fifoNetMo, lifoNetMo) {
+function renderSummary(invested, portfolioVal, fifo, lifo, mode, fifoNetMo, lifoNetMo, savYears, inflationPct) {
   const g = ((portfolioVal / invested - 1) * 100);
+  const realNet = inflationPct > 0 ? fifoNetMo / Math.pow(1 + inflationPct / 100, savYears) : fifoNetMo;
+  const realSub = inflationPct > 0 ? 'Kaufkraft heute: ' + fmtE(realNet) : '';
   let items;
   if (mode === 'duration') {
     items = [
       ['Eingezahlt', fmtE(invested), ''],
       ['Depotwert', fmtE(portfolioVal), 'Wachstum: ' + fmt2.format(g) + '%'],
-      ['Netto / Monat', fmtE(fifoNetMo), 'max. für ' + fmtDur(fifo.months, fifo.sustainable) + ' (FIFO)'],
+      ['Netto / Monat', fmtE(fifoNetMo), realSub || ('max. für ' + fmtDur(fifo.months, fifo.sustainable) + ' (FIFO)')],
       ['LIFO reicht', fmtDur(lifo.months, lifo.sustainable), lifo.sustainable ? 'nie aufgebraucht' : '+' + (lifo.months - fifo.months) + ' Monate'],
     ];
   } else {
@@ -499,7 +509,7 @@ function renderSummary(invested, portfolioVal, fifo, lifo, mode, fifoNetMo, lifo
     items = [
       ['Eingezahlt', fmtE(invested), ''],
       ['Depotwert', fmtE(portfolioVal), 'Wachstum: ' + fmt2.format(g) + '%'],
-      ['FIFO reicht', fmtDur(fifo.months, fifo.sustainable), fifo.sustainable ? 'nie aufgebraucht' : fifo.months + ' Monate'],
+      ['FIFO reicht', fmtDur(fifo.months, fifo.sustainable), (fifo.sustainable ? 'nie aufgebraucht' : fifo.months + ' Monate') + (realSub ? ' · ' + realSub : '')],
       ['LIFO reicht', fmtDur(lifo.months, lifo.sustainable), extraText],
     ];
   }
@@ -528,7 +538,7 @@ function renderComparison(fifo, lifo) {
 function recalculate() {
   const savYears = gv('nSavYears'), monthly = gv('nMonthly'), dynPct = gv('nDynamic');
   const growthAnnual = gv('nGrowth'), taxRate = gv('nTax'), teilPct = gv('nTeil');
-  const allow = gv('nAllow');
+  const allow = gv('nAllow'), inflationPct = gv('nInflation');
   const mode = document.querySelector('input[name="payoutMode"]:checked').value;
   const payYears = gv('nPayYears'), payAmt = gv('nPayAmt');
   const untilDepleted = document.getElementById('cbDepleted').checked;
@@ -590,6 +600,8 @@ function recalculate() {
   const portfolioDiff = compLifo.finalPortfolio - compFifo.finalPortfolio;
 
   document.getElementById('heroCost').textContent = fmtE(diff);
+  const realNet = inflationPct > 0 ? fifoNetMo / Math.pow(1 + inflationPct / 100, savYears) : fifoNetMo;
+  const realHint = inflationPct > 0 ? ` (Kaufkraft heute: ${fmtE(realNet)})` : '';
   const parts = [];
   if (lifo.sustainable && !fifo.sustainable) {
     parts.push(`LIFO ist nachhaltig, während FIFO nach ${fmtDur(fifo.months)} aufgebraucht ist`);
@@ -603,12 +615,12 @@ function recalculate() {
   }
   if (parts.length > 0) {
     document.getElementById('heroSub').textContent =
-      `Bei ${fmtE(fifoNetMo)} netto/Monat: ${parts.join(' + ')}.`;
+      `Bei ${fmtE(fifoNetMo)} netto/Monat${realHint}: ${parts.join(' + ')}.`;
   } else {
     document.getElementById('heroSub').textContent = 'Kein Unterschied bei diesem Szenario.';
   }
 
-  renderSummary(invested, portfolioVal, fifo, lifo, mode, fifoNetMo, lifoNetMo);
+  renderSummary(invested, portfolioVal, fifo, lifo, mode, fifoNetMo, lifoNetMo, savYears, inflationPct);
   renderComparison(fifo, lifo);
   updateCharts(savHist, fifo, lifo);
 }
@@ -624,6 +636,7 @@ function init() {
   linkPair('rTax', 'nTax', 'dTax', v => fmt2.format(v) + ' %');
   linkPair('rTeil', 'nTeil', 'dTeil', v => v + ' %');
   linkPair('rAllow', 'nAllow', 'dAllow', v => fmt.format(v) + ' €');
+  linkPair('rInflation', 'nInflation', 'dInflation', v => fmt2.format(v) + ' %');
 
   document.getElementById('advToggle').addEventListener('click', () => {
     document.getElementById('advToggle').classList.toggle('open');
